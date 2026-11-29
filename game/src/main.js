@@ -4,7 +4,7 @@
 import { createPhysics, stepPhysics, settleAndSleep } from './physics.js';
 import { createBuilder, placePart, removePartAt, clearBuild, ghostFor, partsUsed, budgetLeft, nodeToPx, pxToNode } from './builder.js';
 import { buildMachine, destroyMachine, fireMachine, applyDrive, releaseStone, shouldReleaseStone } from './machine.js';
-import { LEVELS, getLevel, starsFor, GROUND_Y } from './levels.js';
+import { LEVELS, getLevel, buildResult, GROUND_Y } from './levels.js';
 import { buildFortress, destroyFortress, fortressStats } from './fortress.js';
 import { createEffects, addBurst, addText, addShake, updateEffects } from './effects.js';
 import { createAudio, playSound } from './audio.js';
@@ -138,6 +138,10 @@ function refreshActions() {
   }
 }
 
+// Exposed on the game object so shots.js staging can refresh the toolbar
+// after it changes the screen directly (stageShot sets screen itself).
+game.refreshActions = refreshActions;
+
 /** Level-switch buttons in the HUD (right-aligned, compact). */
 function updateLevelButtons() {
   game.levelButtons = [];
@@ -198,38 +202,29 @@ function doAction(id) {
 /** Evaluate the test and show the result overlay. */
 function finishTest() {
   const level = game.level;
-  let won = false;
   let frac = game.progress;
-  let line = '';
   if (level.type === 'siege') {
     const stats = fortressStats(game.fort, level.fortress.baseY);
     frac = stats.frac;
-    won = frac >= level.winAt;
-    line = 'Fort down ' + Math.round(frac * 100) + '% — ' + game.partsUsed + ' parts used';
   } else if (level.type === 'rover') {
     const crate = game.machine && game.machine.crate;
     const gx = crate ? crate.position.x : 0;
     frac = Math.min(1, Math.max(0, (gx - 240) / (level.terrain.goalX - 240)));
-    won = crate && gx >= level.terrain.goalX;
-    line = won ? 'Crate delivered! — ' + game.partsUsed + ' parts used' : 'Crate got ' + Math.round(frac * 100) + '% of the way';
-  } else {
-    won = frac >= 1;
-    line = won ? 'Rover home! — ' + game.partsUsed + ' parts used' : 'The rover did not make it across';
   }
+  // Win: siege needs the fort past winAt; rover needs the crate at the flag;
+  // bridge needs full progress (its stepTest has no bridge branch yet, so a
+  // bridge win is unreachable until Package B lands — see the audit).
+  const won = level.type === 'siege' ? frac >= level.winAt
+    : level.type === 'rover'
+      ? !!(game.machine && game.machine.crate && game.machine.crate.position.x >= level.terrain.goalX)
+      : frac >= 1;
   game.progress = frac;
-  const stars = won ? starsFor(level, game.partsUsed, frac) : 0;
-  game.stars = stars;
+  // The result object is built by ONE shared function (levels.js
+  // buildResult) — the outcome staging in shots.js calls the same function,
+  // so the screenshot can never drift from real play.
+  game.result = buildResult(level, game.partsUsed, frac, won, game.testSteps);
+  game.stars = game.result.stars;
   game.screen = 'result';
-  game.result = {
-    won,
-    stars,
-    line,
-    unmet: stars >= 3
-      ? 'Perfect run — 3 stars!'
-      : (level.type === 'siege'
-        ? '3★ needs ≤' + level.stars.parts3 + ' parts and 95% down — improve it!'
-        : '3★ needs ≤' + level.stars.parts3 + ' parts — improve it!'),
-  };
   if (won) playSound(game.audio, 'win');
   else playSound(game.audio, 'thud');
   refreshActions();
@@ -269,17 +264,21 @@ function onPointerDown(x, y, button) {
     }
     return;
   }
-  // Result overlay: RETRY / IMPROVE.
+  // Result overlay: RETRY / IMPROVE. The two buttons do DIFFERENT things
+  // (v1 had them identical): RETRY re-tests the same build immediately,
+  // IMPROVE returns to build mode with the same parts to edit.
+  // Button geometry (by = 300 + 72, height 54) is duplicated in render.js
+  // drawResult — keep the two in sync.
   if (game.screen === 'result' && game.result) {
     const cx = W / 2;
-    const by = 300 + 66;
+    const by = 300 + 72;
     if (x >= cx - 192 && x <= cx - 12 && y >= by && y <= by + 54) {
-      // RETRY: same build, test again.
-      teardownMachine(game);
-      game.screen = 'build';
-      game.progress = 0;
-      game.testSteps = 0;
-      refreshActions();
+      // RETRY: same build, test again immediately.
+      startTest();
+      if (game.level.type === 'siege' && game.machine) {
+        fireMachine(game.phys, game.machine);
+        playSound(game.audio, 'launch');
+      }
       return;
     }
     if (x >= cx + 12 && x <= cx + 192 && y >= by && y <= by + 54) {

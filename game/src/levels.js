@@ -74,3 +74,60 @@ export function starsFor(level, partsUsedCount, winFrac) {
   if (partsUsedCount <= level.stars.parts2) return 2;
   return 1;
 }
+
+/**
+ * Build the result object shown on the result screen. ONE function, TWO
+ * callers: main.js finishTest() (real play) and shots.js outcome staging —
+ * they must never drift apart, or the screenshot would differ from real play.
+ * `frac` is the win fraction (0-1), `won` the win flag, `testSteps` the number
+ * of 1/120 s steps the test ran (time = steps / 120 s). The grade letter folds
+ * stars + efficiency together: S needs 3 stars AND parts at or under the 3-star
+ * bar; A is 3 stars; B is 2; C is 1; D is a loss.
+ */
+export function buildResult(level, partsUsedCount, frac, won, testSteps) {
+  const stars = won ? starsFor(level, partsUsedCount, frac) : 0;
+  const pct = Math.round(frac * 100);
+  const time = (testSteps / 120).toFixed(1);
+  const grade = !won ? 'D'
+    : stars === 3 && partsUsedCount <= level.stars.parts3 ? 'S'
+    : stars === 3 ? 'A' : stars === 2 ? 'B' : 'C';
+  const gradeNote = {
+    S: 'lean build — under the 3★ parts bar',
+    A: 'three stars',
+    B: 'two stars',
+    C: 'one star',
+    D: 'no win yet — improve it',
+  }[grade];
+  const titles = {
+    siege: won ? 'FORT DOWN!' : 'NOT YET — IMPROVE IT',
+    rover: won ? 'CARGO DELIVERED!' : 'CRATE LOST — IMPROVE IT',
+    bridge: won ? 'POD RESCUED!' : 'NOT YET — IMPROVE IT',
+  };
+  const metric = level.type === 'siege' ? 'Destruction'
+    : level.type === 'rover' ? 'Delivery' : 'Crossing';
+  const metricWord = level.type === 'siege' ? 'fort toppled'
+    : level.type === 'rover' ? (won ? 'crate at the flag' : 'crate short of the flag')
+    : (won ? 'rover home at the pod' : 'rover short of the pod');
+  const line = level.type === 'siege'
+    ? 'Fort down ' + pct + '% — ' + partsUsedCount + ' parts used'
+    : level.type === 'rover'
+      ? won ? 'Crate delivered! — ' + partsUsedCount + ' parts used' : 'Crate got ' + pct + '% of the way'
+      : won ? 'Rover home! — ' + partsUsedCount + ' parts used' : 'The rover did not make it across';
+  return {
+    won,
+    stars,
+    grade,
+    title: titles[level.type] || (won ? 'WIN!' : 'NOT YET — IMPROVE IT'),
+    line,
+    rows: [
+      metric + ' ' + pct + '% — ' + metricWord,
+      'Parts ' + partsUsedCount + ' / ' + level.budget + '  ·  Time ' + time + ' s',
+      'Grade ' + grade + ' — ' + gradeNote,
+    ],
+    unmet: stars >= 3
+      ? 'Perfect run — 3 stars!'
+      : (level.type === 'siege'
+        ? '3★ needs ≤' + level.stars.parts3 + ' parts and 95% down — improve it!'
+        : '3★ needs ≤' + level.stars.parts3 + ' parts — improve it!'),
+  };
+}

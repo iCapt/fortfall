@@ -454,19 +454,41 @@ function drawBuildOverlay(ctx, game) {
     ctx.stroke();
     label(ctx, 'TRIGGER', p.x, p.y - 22, 13, '#ffffff', 'center');
   }
-  // Ghost preview.
+  // Ghost preview. A spring ghost draws as a zigzag and a rope ghost as a
+  // sagging line, so the preview shows the part type, not just a line.
   if (game.ghost && game.ghost.a) {
     const a = nodeToPx(builder, game.ghost.a.col, game.ghost.a.row);
     ctx.globalAlpha = game.ghost.valid ? 0.75 : 0.35;
     ctx.fillStyle = game.ghost.valid ? '#7ed0a0' : '#e05a4e';
     if (game.ghost.b) {
       const b = nodeToPx(builder, game.ghost.b.col, game.ghost.b.row);
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      ctx.strokeStyle = game.ghost.valid ? '#7ed0a0' : '#e05a4e';
+      if (game.ghost.type === 'spring') {
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        const n = 4;
+        for (let i = 1; i < n; i += 1) {
+          const t = i / n;
+          const mx = a.x + (b.x - a.x) * t;
+          const my = a.y + (b.y - a.y) * t + (i % 2 === 0 ? -8 : 8);
+          ctx.lineTo(mx, my);
+        }
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      } else if (game.ghost.type === 'rope') {
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo((a.x + b.x) / 2, Math.max(a.y, b.y) + 14, b.x, b.y);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
     } else {
       ctx.beginPath();
       ctx.arc(a.x, a.y, 14, 0, Math.PI * 2);
@@ -505,6 +527,35 @@ function drawEffects(ctx, fx) {
   ctx.globalAlpha = 1;
 }
 
+/** One-token machine status for the HUD (legible state, Turkey lesson 2).
+ * Siege: ARMED / STONE IN FLIGHT / STONE DOWN. Rover: READY or DRIVING plus
+ * the distance to the goal (the sub-progress). Bridge: SPANNING. The token is
+ * short on purpose — the HUD is 56 px tall and the contact sheet is 768x480.
+ */
+function machineStatus(game) {
+  const level = game.level;
+  if (game.screen === 'result') return 'DONE';
+  if (game.screen === 'build') return 'BUILDING';
+  if (level.type === 'siege') {
+    const m = game.machine;
+    if (!m || m.sling) return 'ARMED';
+    if (m.stone) {
+      const sp = Math.hypot(m.stone.velocity.x, m.stone.velocity.y);
+      if (m.stone.position.y < 490 && sp > 1.5) return 'STONE IN FLIGHT';
+      return 'STONE DOWN';
+    }
+    return 'ARMED';
+  }
+  if (level.type === 'rover') {
+    const crate = game.machine && game.machine.crate;
+    const dist = crate
+      ? Math.max(0, Math.round(level.terrain.goalX - crate.position.x))
+      : Math.round(level.terrain.goalX - 240);
+    return (game.driving ? 'DRIVING' : 'READY') + ' · ' + dist + ' TO GOAL';
+  }
+  return 'SPANNING';
+}
+
 /** Top HUD: level, objective, stars, destruction, budget. */
 function drawHUD(ctx, game) {
   ctx.fillStyle = PANEL;
@@ -521,9 +572,12 @@ function drawHUD(ctx, game) {
     ctx.fillStyle = i < game.stars ? GOLD : '#4a5a66';
     ctx.fillText('★', sx + i * 34, HUD_H / 2);
   }
-  // Destruction / progress.
+  // Destruction / progress (raised 8 px to make room for the status line).
   const pct = Math.round(game.progress * 100);
-  label(ctx, game.level.type === 'siege' ? 'FORT DOWN ' + pct + '%' : 'PROGRESS ' + pct + '%', 700, HUD_H / 2, 18, '#ffffff');
+  label(ctx, game.level.type === 'siege' ? 'FORT DOWN ' + pct + '%' : 'PROGRESS ' + pct + '%', 700, HUD_H / 2 - 8, 18, '#ffffff');
+  // Machine status + sub-progress, one short token, >=15 px (A5).
+  const status = machineStatus(game);
+  if (status) label(ctx, status, 700, HUD_H / 2 + 14, 15, '#ffd27a');
   // Budget.
   label(ctx, 'PARTS ' + game.partsUsed + '/' + game.level.budget, 880, HUD_H / 2, 18, game.partsUsed > game.level.budget ? '#ff7a6a' : '#7ed0a0');
   // Level buttons.
@@ -678,41 +732,56 @@ function drawTitle(ctx, game) {
   label(ctx, 'Pick a level above, or press PLAY for the siege.', W / 2, 500, 18, '#b8c8d0', 'center');
 }
 
-/** Result overlay over the wreckage: stars, unmet goal, Retry / Improve. */
+/** Result overlay over the wreckage: title per level, stars, score breakdown,
+ * grade, unmet goal, Retry / Improve. The panel tells the run's story: what
+ * was achieved (breakdown rows), how well (grade), and what to do next.
+ * Button geometry (by = cy + 72, height 54) is duplicated in main.js
+ * onPointerDown — keep the two in sync. */
 function drawResult(ctx, game) {
-  ctx.fillStyle = 'rgba(14, 42, 51, 0.72)';
+  ctx.fillStyle = 'rgba(14, 42, 51, 0.55)';
   ctx.fillRect(0, HUD_H, W, TOOLBAR_Y - HUD_H);
   const cx = W / 2;
   const cy = 300;
   ctx.fillStyle = PANEL;
-  rr(ctx, cx - 330, cy - 150, 660, 300, 16);
+  rr(ctx, cx - 330, cy - 160, 660, 320, 16);
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 3;
-  rr(ctx, cx - 330, cy - 150, 660, 300, 16);
+  rr(ctx, cx - 330, cy - 160, 660, 320, 16);
   ctx.stroke();
-  label(ctx, game.result.won ? 'FORT DOWN!' : 'NOT YET — IMPROVE IT', cx, cy - 112, 34, game.result.won ? GOLD : '#ff9a7a', 'center');
+  // Title is per level type (FORT DOWN! / CARGO DELIVERED! / POD RESCUED!) —
+  // v1 hardcoded 'FORT DOWN!' for every win, including rover wins.
+  label(ctx, game.result.title || (game.result.won ? 'FORT DOWN!' : 'NOT YET — IMPROVE IT'), cx, cy - 122, 32, game.result.won ? GOLD : '#ff9a7a', 'center');
   for (let i = 0; i < 3; i += 1) {
     ctx.font = 'bold 44px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = i < game.result.stars ? GOLD : '#4a5a66';
-    ctx.fillText('★', cx - 60 + i * 60, cy - 58);
+    ctx.fillText('★', cx - 60 + i * 60, cy - 74);
   }
-  label(ctx, game.result.line, cx, cy - 6, 22, '#ffffff', 'center');
-  label(ctx, game.result.unmet, cx, cy + 28, 19, '#ffb08a', 'center');
-  // Buttons.
+  // Score breakdown (from buildResult — the same object real play uses).
+  const rows = game.result.rows || [game.result.line];
+  let ry = cy - 28;
+  for (const row of rows) {
+    label(ctx, row, cx, ry, 20, '#ffffff', 'center');
+    ry += 26;
+  }
+  label(ctx, game.result.unmet, cx, ry + 6, 19, '#ffb08a', 'center');
+  // Buttons. RETRY re-tests the same build immediately; IMPROVE returns to
+  // build mode to edit the machine — the sub-labels say so on the buttons.
   const bw = 180;
   const bh = 54;
-  const by = cy + 66;
+  const by = cy + 72;
   ctx.fillStyle = ACCENT;
   rr(ctx, cx - bw - 12, by, bw, bh, 10);
   ctx.fill();
-  label(ctx, '↻  RETRY', cx - bw / 2 - 12, by + bh / 2, 20, '#ffffff', 'center');
+  label(ctx, '↻  RETRY', cx - bw / 2 - 12, by + 18, 20, '#ffffff', 'center');
+  label(ctx, 'same build, test again', cx - bw / 2 - 12, by + 40, 13, 'rgba(255,255,255,0.85)', 'center');
   ctx.fillStyle = '#3f7a5a';
   rr(ctx, cx + 12, by, bw, bh, 10);
   ctx.fill();
-  label(ctx, '⚙ IMPROVE', cx + bw / 2 + 12, by + bh / 2, 20, '#ffffff', 'center');
+  label(ctx, '⚙ IMPROVE', cx + bw / 2 + 12, by + 18, 20, '#ffffff', 'center');
+  label(ctx, 'edit the machine', cx + bw / 2 + 12, by + 40, 13, 'rgba(255,255,255,0.85)', 'center');
 }
 
 /** Main render. Applies screen shake, draws the world, HUD and toolbar. */
