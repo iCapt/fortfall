@@ -282,21 +282,6 @@ function drawStone(ctx, body) {
   ctx.restore();
 }
 
-/** Short motion trail for the stone (recorded during ?shot= staging). */
-function drawStoneTrail(ctx, game) {
-  const trail = game.stoneTrail;
-  if (!trail || trail.length < 2) return;
-  for (let i = 0; i < trail.length; i += 1) {
-    const p = trail[i];
-    ctx.globalAlpha = ((i + 1) / trail.length) * 0.45;
-    ctx.fillStyle = '#aab0bb';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
 function drawFortBlock(ctx, body) {
   ctx.save();
   ctx.translate(body.position.x, body.position.y);
@@ -746,7 +731,6 @@ export function render(ctx, game) {
   // Machine constraints first (under bodies), then bodies.
   if (game.machine) {
     for (const c of game.machine.constraints) drawConstraint(ctx, c);
-    drawStoneTrail(ctx, game);
     for (const b of game.machine.bodies) {
       if (b.label === 'beam') {
         // Beam length is stored on the body for drawing.

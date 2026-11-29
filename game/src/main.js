@@ -28,7 +28,6 @@ const game = {
   progress: 0,
   partsUsed: 0,
   fx: createEffects(),
-  stoneTrail: [],
   audio: createAudio(),
   time: 0,
   ghost: null,
@@ -109,7 +108,6 @@ game.loadLevel = function loadLevel(id) {
   game.result = null;
   game.ghost = null;
   game.hotNode = null;
-  game.stoneTrail = [];
   if (game.level.type === 'siege') {
     game.fort = buildFortress(game.phys, game.level.fortress);
     settleAndSleep(game.phys, game.fort.blocks, 90);

@@ -64,11 +64,9 @@ export function stageShot(name, game) {
     g.partsUsed = g.builder.parts.reduce((n, p) => n + (p.type === 'wheel' || p.type === 'spring' || p.type === 'bucket' ? 2 : 1), 0);
     fireMachine(g.phys, g.machine);
     // Step to a later, more dramatic moment: the fortress 40-60% down with
-    // blocks tumbling, and the stone still airborne. The trail records the
-    // stone's flight so it reads at small size. Break at the first step where
-    // the fortress is in range AND the stone is up in the air; if the stone
-    // lands first, take the first step where the fortress is in range.
-    g.stoneTrail = [];
+    // blocks tumbling, and the stone still airborne. Break at the first step
+    // where the fortress is in range AND the stone is up in the air; if the
+    // stone lands first, take the first step where the fortress is in range.
     for (let i = 0; i < 600; i += 1) {
       stepPhysics(g.phys, 1, g.onBreak);
       if (shouldReleaseStone(g.machine)) releaseStone(g.phys, g.machine);
@@ -77,10 +75,6 @@ export function stageShot(name, game) {
       const frac = fortressStats(g.fort, g.level.fortress.baseY).frac;
       const airborne = st.position.y < 490;
       const inFrame = st.position.x > 30 && st.position.x < 1250;
-      if (airborne) {
-        g.stoneTrail.push({ x: st.position.x, y: st.position.y });
-        if (g.stoneTrail.length > 12) g.stoneTrail.shift();
-      }
       if (frac >= 0.40 && frac <= 0.62 && airborne && inFrame) break;
       if (frac > 0.62) break;
       if (!airborne && frac >= 0.40) break;
