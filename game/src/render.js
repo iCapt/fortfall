@@ -685,11 +685,11 @@ function drawResult(ctx, game) {
   const cx = W / 2;
   const cy = 300;
   ctx.fillStyle = PANEL;
-  rr(ctx, cx - 330, cy - 150, 660, 300, 16);
+  rr(ctx, cx - 330, cy - 165, 660, 330, 16);
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 3;
-  rr(ctx, cx - 330, cy - 150, 660, 300, 16);
+  rr(ctx, cx - 330, cy - 165, 660, 330, 16);
   ctx.stroke();
   label(ctx, game.result.won ? 'FORT DOWN!' : 'NOT YET — IMPROVE IT', cx, cy - 112, 34, game.result.won ? GOLD : '#ff9a7a', 'center');
   for (let i = 0; i < 3; i += 1) {
@@ -701,6 +701,10 @@ function drawResult(ctx, game) {
   }
   label(ctx, game.result.line, cx, cy - 6, 22, '#ffffff', 'center');
   label(ctx, game.result.unmet, cx, cy + 28, 19, '#ffb08a', 'center');
+  // Records line (V1 Optimization, Lever 1): best result on this level.
+  if (game.result.records) {
+    label(ctx, game.result.records, cx, cy + 138, 16, GOLD, 'center');
+  }
   // Buttons.
   const bw = 180;
   const bh = 54;
@@ -713,6 +717,27 @@ function drawResult(ctx, game) {
   rr(ctx, cx + 12, by, bw, bh, 10);
   ctx.fill();
   label(ctx, '⚙ IMPROVE', cx + bw / 2 + 12, by + bh / 2, 20, '#ffffff', 'center');
+}
+
+/** Set-piece banner (V1 Optimization, Lever 1): a named moment, e.g.
+ * 'FORT BREACHED!', drawn across the top of the world once earned. It sits
+ * high in the sky (below the HUD, above the fort and the machine) so it never
+ * covers the action. Drawn last so it stays fully visible over the result
+ * overlay too. */
+function drawBanner(ctx, game) {
+  if (!game.banner) return;
+  if (game.screen !== 'testing' && game.screen !== 'result') return;
+  const text = game.banner;
+  ctx.font = 'bold 44px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 64;
+  ctx.fillStyle = 'rgba(20, 30, 36, 0.75)';
+  rr(ctx, W / 2 - w / 2, 72, w, 64, 12);
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  rr(ctx, W / 2 - w / 2, 72, w, 64, 12);
+  ctx.stroke();
+  label(ctx, text, W / 2, 104, 44, GOLD, 'center');
 }
 
 /** Main render. Applies screen shake, draws the world, HUD and toolbar. */
@@ -779,4 +804,5 @@ export function render(ctx, game) {
   game.toolbarLayout = layout;
   if (game.screen === 'title') drawTitle(ctx, game);
   if (game.screen === 'result') drawResult(ctx, game);
+  drawBanner(ctx, game);
 }

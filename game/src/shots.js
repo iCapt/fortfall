@@ -13,6 +13,7 @@ import { buildMachine, fireMachine, applyDrive, destroyMachine, releaseStone, sh
 import { stepPhysics } from './physics.js';
 import { fortressStats } from './fortress.js';
 import { starsFor } from './levels.js';
+import { recordRun, recordsLine } from './records.js';
 
 /** The scripted siege catapult: arm through the pivot, weight up, bucket down. */
 function scriptCatapult(builder) {
@@ -80,6 +81,10 @@ export function stageShot(name, game) {
       if (!airborne && frac >= 0.40) break;
     }
     g.progress = fortressStats(g.fort, g.level.fortress.baseY).frac;
+    // Set-piece banner (V1 Optimization, Lever 1): present in the cover frame
+    // when the staged run earned it (fort half down). The staging moment is
+    // unchanged — only the banner flag is set from the final fraction.
+    if (g.progress >= 0.5) g.banner = 'FORT BREACHED!';
     return true;
   }
   if (name === 'build') {
@@ -133,10 +138,16 @@ export function stageShot(name, game) {
     g.stars = stars;
     const pct = Math.round(stats.frac * 100);
     g.screen = 'result';
+    // Set-piece banner (V1 Optimization, Lever 1): the staged run earned it
+    // (fort half down), so it is present behind the result overlay.
+    if (stats.frac >= 0.5) g.banner = 'FORT BREACHED!';
+    // Records (V1 Optimization, Lever 1): best result on this level.
+    const best = recordRun(g.level.id, { stars, frac: stats.frac, parts: g.partsUsed });
     g.result = {
       won: stats.frac >= g.level.winAt,
       stars,
       line: 'Fort down ' + pct + '% — ' + g.partsUsed + ' parts used',
+      records: recordsLine(best),
       unmet: stars >= 3
         ? 'Perfect run — 3 stars!'
         : '3★ needs ≤' + g.level.stars.parts3 + ' parts and 95% down — improve it!',

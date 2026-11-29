@@ -7,6 +7,7 @@ import { buildMachine, destroyMachine, fireMachine, applyDrive, releaseStone, sh
 import { LEVELS, getLevel, starsFor, GROUND_Y } from './levels.js';
 import { buildFortress, destroyFortress, fortressStats } from './fortress.js';
 import { createEffects, addBurst, addText, addShake, updateEffects } from './effects.js';
+import { recordRun, recordsLine } from './records.js';
 import { createAudio, playSound } from './audio.js';
 import { render, toolbarLayout, W, H } from './render.js';
 import { attachInput, inRect } from './input.js';
@@ -37,6 +38,7 @@ const game = {
   testSteps: 0,
   testLimit: 720,
   result: null,
+  banner: null, // set-piece banner, e.g. 'FORT BREACHED!' once the siege passes 50%
   toolbarActions: [],
   levelButtons: [],
   shotMode: false,
@@ -106,6 +108,7 @@ game.loadLevel = function loadLevel(id) {
   game.driving = false;
   game.testSteps = 0;
   game.result = null;
+  game.banner = null;
   game.ghost = null;
   game.hotNode = null;
   if (game.level.type === 'siege') {
@@ -220,10 +223,14 @@ function finishTest() {
   const stars = won ? starsFor(level, game.partsUsed, frac) : 0;
   game.stars = stars;
   game.screen = 'result';
+  // Records (V1 Optimization, Lever 1): best result per level, stored
+  // defensively — never crashes if storage is unavailable.
+  const best = recordRun(level.id, { stars, frac, parts: game.partsUsed });
   game.result = {
     won,
     stars,
     line,
+    records: recordsLine(best),
     unmet: stars >= 3
       ? 'Perfect run — 3 stars!'
       : (level.type === 'siege'
@@ -246,6 +253,11 @@ function stepTest() {
   // Track progress.
   if (game.level.type === 'siege' && game.fort) {
     game.progress = fortressStats(game.fort, game.level.fortress.baseY).frac;
+    // Set-piece banner (V1 Optimization, Lever 1): once the fort is half
+    // down, the run earns its named moment. Shown from here on in this test.
+    if (game.progress >= 0.5 && !game.banner) {
+      game.banner = 'FORT BREACHED!';
+    }
   } else if (game.level.type === 'rover' && game.machine && game.machine.crate) {
     const gx = game.machine.crate.position.x;
     game.progress = Math.min(1, Math.max(0, (gx - 240) / (game.level.terrain.goalX - 240)));
