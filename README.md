@@ -9,8 +9,8 @@ Entry for the [make.fun best-physics-sandbox-game-20261129-0300 bounty](https://
 A 2D physics sandbox. Build machines from parts on a grid, then test them.
 
 - **Siege** — build a catapult/trebuchet and topple the fortress.
-- **Rover** — build a wheeled vehicle and drive a crate across a gap to the goal flag.
-- **Bridge** — build a bridge or crane and rescue the pod.
+- **Rover** — build a wheeled vehicle and drive a crate on the gap-run track.
+- **Bridge** — build a bridge or crane to span the chasm.
 
 Parts: beams, wheels, springs, ropes, weights, buckets. Every level has a part budget and a 1–3 star goal (fewer parts, more destruction = more stars). Builds can be broken and improved — the result screen shows the unmet 3★ goal and a Retry / Improve path.
 
