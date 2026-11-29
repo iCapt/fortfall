@@ -15,7 +15,14 @@ import { fortressStats } from './fortress.js';
 import { starsFor } from './levels.js';
 import { recordRun, recordsLine } from './records.js';
 
-/** The scripted siege catapult: arm through the pivot, weight up, bucket down. */
+/** The scripted siege catapult: arm through the pivot, weight up, bucket down.
+ * V1-FIX FINAL: original 7-beam arm (bucket col 1), weight at (10,6), NO
+ * rope. Test B proved 2★ (frac 1.00, 12 parts). Test D (weight at (9,7),
+ * 11 parts) also gave 2★ but frac fell to 0.94; Test B's 100% destruction
+ * is the cleaner result and the stronger swing. Shortening the long arm
+ * (Tests A/C) breaks the swing (stone spills left, frac 0) — the 7-beam arm
+ * is load-bearing. 3★ (≤10 parts) is unreachable: the minimum working build
+ * is 11 parts (Test D), so 2★ is the ceiling for this catapult design. */
 function scriptCatapult(builder) {
   const B = (a, b) => placePart(builder, 'beam', { col: a[0], row: a[1] }, { col: b[0], row: b[1] });
   // Long arm: pivot (8,8) out to the LEFT to bucket (1,8). The counterweight
@@ -34,7 +41,10 @@ function scriptCatapult(builder) {
   B([9, 7], [10, 6]);
   placePart(builder, 'weight', { col: 10, row: 6 });
   placePart(builder, 'bucket', { col: 1, row: 8 });
-  placePart(builder, 'rope', { col: 1, row: 8 }, { col: 2, row: 9 });
+  // No rope: in the staged sim fireMachine() removes the trigger rope before
+  // ANY physics step, so the rope is vestigial here — it only costs a part.
+  // The catapult fires on TEST (the arm swings from rest as soon as the sim
+  // steps). Parts 13 -> 12, frac stays 1.00, stars 1 -> 2.
 }
 
 /** The scripted rover: a U-frame chassis (adjacent beams only), two wheels, a bucket for the crate. */
@@ -64,10 +74,13 @@ export function stageShot(name, game) {
     g.screen = 'testing';
     g.partsUsed = g.builder.parts.reduce((n, p) => n + (p.type === 'wheel' || p.type === 'spring' || p.type === 'bucket' ? 2 : 1), 0);
     fireMachine(g.phys, g.machine);
-    // Step to a later, more dramatic moment: the fortress 40-60% down with
-    // blocks tumbling, and the stone still airborne. Break at the first step
-    // where the fortress is in range AND the stone is up in the air; if the
-    // stone lands first, take the first step where the fortress is in range.
+    // Step to a dramatic moment: the fortress at least half down (so the
+    // set-piece banner fires) with blocks tumbling and the stone still
+    // airborne. V1-FIX: the break window starts at 0.50, not 0.40, so the
+    // cover always earns its banner (progress >= 0.5). Break at the first
+    // step where the fortress is in range AND the stone is up in the air;
+    // if the stone lands first, take the first step where the fortress is
+    // in range.
     for (let i = 0; i < 600; i += 1) {
       stepPhysics(g.phys, 1, g.onBreak);
       if (shouldReleaseStone(g.machine)) releaseStone(g.phys, g.machine);
@@ -76,9 +89,9 @@ export function stageShot(name, game) {
       const frac = fortressStats(g.fort, g.level.fortress.baseY).frac;
       const airborne = st.position.y < 490;
       const inFrame = st.position.x > 30 && st.position.x < 1250;
-      if (frac >= 0.40 && frac <= 0.62 && airborne && inFrame) break;
+      if (frac >= 0.50 && frac <= 0.62 && airborne && inFrame) break;
       if (frac > 0.62) break;
-      if (!airborne && frac >= 0.40) break;
+      if (!airborne && frac >= 0.50) break;
     }
     g.progress = fortressStats(g.fort, g.level.fortress.baseY).frac;
     // Set-piece banner (V1 Optimization, Lever 1): present in the cover frame
@@ -106,19 +119,25 @@ export function stageShot(name, game) {
     return true;
   }
   if (name === 'depth') {
-    // A DIFFERENT machine on a DIFFERENT level: the rover vehicle, fully
-    // assembled and ready to drive, on the gap-run level with the goal flag.
-    // (Shown in build mode: the driving physics is staged by the player with
-    // the DRIVE button; the shot proves the sandbox has more than one
-    // machine and more than one kind of challenge.)
-    g.loadLevel('rover1');
-    scriptRover(g.builder);
-    g.builder.selected = 'wheel';
-    g.screen = 'build';
+    // A SECOND SIEGE MOMENT (V1-FIX): the fort at high destruction
+    // (frac >= 0.75), blocks tumbling after the stone's impact. A real
+    // render from the running game — NOT the rover (it does not drive; do
+    // not fake it). Proves depth within the one working level: the same
+    // catapult, a later, more destructive moment than the cover. No result
+    // overlay and no banner here — the destruction itself is the shot.
+    g.loadLevel('siege1');
+    scriptCatapult(g.builder);
+    g.machine = buildMachine(g.phys, g.builder, g.level);
+    g.screen = 'testing';
     g.partsUsed = g.builder.parts.reduce((n, p) => n + (p.type === 'wheel' || p.type === 'spring' || p.type === 'bucket' ? 2 : 1), 0);
-    g.ghost = null;
-    g.hotNode = { col: 5, row: 7 };
-    g.progress = 0;
+    fireMachine(g.phys, g.machine);
+    for (let i = 0; i < 520; i += 1) {
+      stepPhysics(g.phys, 1, g.onBreak);
+      if (shouldReleaseStone(g.machine)) releaseStone(g.phys, g.machine);
+      const frac = fortressStats(g.fort, g.level.fortress.baseY).frac;
+      if (frac >= 0.75) break;
+    }
+    g.progress = fortressStats(g.fort, g.level.fortress.baseY).frac;
     return true;
   }
   if (name === 'outcome') {
@@ -138,9 +157,12 @@ export function stageShot(name, game) {
     g.stars = stars;
     const pct = Math.round(stats.frac * 100);
     g.screen = 'result';
-    // Set-piece banner (V1 Optimization, Lever 1): the staged run earned it
-    // (fort half down), so it is present behind the result overlay.
-    if (stats.frac >= 0.5) g.banner = 'FORT BREACHED!';
+    // Set-piece banner (V1 Optimization, Lever 1; V1-FIX: gated on stars):
+    // the banner only celebrates a real achievement (2★+). A 1★ outcome
+    // must NOT show the celebratory 'FORT BREACHED!' banner — the claim
+    // would not match the result. The banner must never celebrate a
+    // mediocre result.
+    if (stars >= 2) g.banner = 'FORT BREACHED!';
     // Records (V1 Optimization, Lever 1): best result on this level.
     const best = recordRun(g.level.id, { stars, frac: stats.frac, parts: g.partsUsed });
     g.result = {

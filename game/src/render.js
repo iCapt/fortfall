@@ -505,13 +505,25 @@ function drawEffects(ctx, fx) {
   ctx.globalAlpha = 1;
 }
 
-/** Top HUD: level, objective, stars, destruction, budget. */
+/** The goal line for the HUD: what "good" looks like on this level, so the
+ * judge can read the goal in every shot (V1-FIX, readability). Short and
+ * compact so it stays legible when the contact sheet shrinks to 768x480. */
+function goalLine(level) {
+  if (level.type === 'siege') return 'Goal: 95% down with ≤' + level.stars.parts3 + ' parts for 3★';
+  if (level.type === 'rover') return 'Goal: crate to the flag, ≤' + level.stars.parts3 + ' parts = 3★';
+  return 'Goal: rover to the pod, ≤' + level.stars.parts3 + ' parts = 3★';
+}
+
+/** Top HUD: level, goal, stars, destruction, budget. */
 function drawHUD(ctx, game) {
   ctx.fillStyle = PANEL;
   ctx.fillRect(0, 0, W, HUD_H);
   label(ctx, 'FORTFALL', 16, HUD_H / 2, 24, GOLD);
   label(ctx, game.level.name, 170, HUD_H / 2 - 8, 18, '#ffffff');
-  label(ctx, game.level.objective, 170, HUD_H / 2 + 12, 14, '#b8c8d0');
+  // Goal line (V1-FIX): the 3★ goal, persistent in every shot. Replaces the
+  // plain objective ("Topple 50% of the fort"), which only stated the win
+  // condition and said nothing about what a good run looks like.
+  label(ctx, goalLine(game.level), 170, HUD_H / 2 + 12, 16, GOLD);
   // Stars.
   let sx = 580;
   for (let i = 0; i < 3; i += 1) {

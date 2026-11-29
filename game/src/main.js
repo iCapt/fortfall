@@ -222,6 +222,10 @@ function finishTest() {
   game.progress = frac;
   const stars = won ? starsFor(level, game.partsUsed, frac) : 0;
   game.stars = stars;
+  // V1-FIX: the banner must never celebrate a mediocre result. If this run
+  // earned fewer than 2 stars, clear any banner that fired during the test
+  // (at 50%) — the result screen must not show 'FORT BREACHED!' over a 1★.
+  if (stars < 2) game.banner = null;
   game.screen = 'result';
   // Records (V1 Optimization, Lever 1): best result per level, stored
   // defensively — never crashes if storage is unavailable.
